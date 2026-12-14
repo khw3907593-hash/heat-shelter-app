@@ -1147,6 +1147,16 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
       if (!inside) html += '<p class="note" style="padding:6px 0;color:var(--gap)">걸어서 7분(500m) 안에 열린 쉼터가 없습니다.</p>';
       html += near.map(({ v, d }) => `<button type="button" class="row" data-i="${v.s.i}"><span class="nm">${esc(v.s.name)}</span><span class="d">${d < 1000 ? Math.round(d) + 'm' : (d / 1000).toFixed(1) + 'km'}</span><span class="meta">${statusPill(v)}${arrivePill(v, d)} · ${esc(groupLabel[v.s.group])} · ${esc(C2[v.s.c2])}</span></button>`).join('');
     }
+    // 가장 가까운 곳에서 30분도 못 머문다면, 걸어서 15분 안에 1시간 이상 머물 수 있는 쉼터를 함께 제시한다
+    if (near.length) {
+      const stay = (x) => x.v.left - Math.max(1, Math.ceil(x.d / WALKV));
+      if (stay(near[0]) < 30) {
+        const alt = view.filter((v) => v.left >= 0).map((v) => ({ v, d: dist(v.s) }))
+          .filter((x) => x.d / WALKV <= 15 && stay(x) >= 60).sort((a, b) => a.d - b.d)[0];
+        html += alt ? `<p class="note" style="padding:6px 0 0">가장 가까운 곳은 도착 후 ${Math.max(0, stay(near[0]))}분밖에 머물 수 없습니다. <b>더 오래 머물 곳:</b></p><button type="button" class="row" data-i="${alt.v.s.i}"><span class="nm">${esc(alt.v.s.name)}</span><span class="d">${fmtM(alt.d)}</span><span class="meta">${statusPill(alt.v)} · 도보 ${Math.ceil(alt.d / WALKV)}분 · 도착 후 ${stay(alt)}분 머물 수 있음</span></button>`
+          : `<p class="note" style="padding:6px 0 0;color:var(--gap)">걸어서 15분 안에 1시간 이상 머물 수 있는 열린 쉼터가 없습니다.</p>`;
+      }
+    }
     $('near').innerHTML = html;
     $('me-label').textContent = st.me.label;
     renderHotList();
