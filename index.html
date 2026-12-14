@@ -193,7 +193,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     </section>
 
     <section aria-labelledby="l-when">
-      <div class="lab" id="l-when"><span id="l-when-t">언제 가나요</span> <small><button type="button" id="btn-now">지금으로</button></small></div>
+      <div class="lab" id="l-when"><span id="l-when-t">언제 가나요</span> <small><button type="button" id="btn-now">지금으로</button> <button type="button" id="btn-play" title="18시부터 30분씩 넘기며 공백 변화를 봅니다">▶ 저녁 재생</button></small></div>
       <div class="days" id="days" role="radiogroup" aria-label="요일"></div>
       <div class="timerow">
         <span class="clock" id="clock">20:00</span>
@@ -226,7 +226,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
       <section>
         <div class="lab">내 위치에서 가까운 열린 쉼터 <small id="me-label">예시 위치: 신림역 (위에서 검색하거나 ‘내 위치’를 누르세요)</small></div>
         <div class="list" id="near"></div>
-        <p class="note">지도를 누르면 내 위치가 바뀌고 그 자리의 건물·사진 정보가 지도 위에 뜹니다. 점을 누르면 그 쉼터의 운영표와 건물 정보가 나옵니다. 지도 왼쪽 위에서 바탕지도(거리·건물, 항공사진)를 고를 수 있습니다. 쉼터 옆 ‘도착하면 N분 남음’은 분속 70m로 걸었을 때 도착 후 남는 운영시간입니다.</p>
+        <p class="note">지도를 누르면 내 위치가 바뀌고 그 자리의 건물·사진 정보가 지도 위에 뜹니다. 점을 누르면 그 쉼터의 운영표와 건물 정보가 나옵니다. 지도 왼쪽 위에서 바탕지도(거리·건물, 항공사진)를 고를 수 있습니다. 도보 시간은 직선거리에 우회계수 1.25를 곱해 분속 70m로 계산합니다(직선 500m ≈ 걸어서 9분). 쉼터 옆 ‘도착하면 N분 남음’은 도착 후 남는 운영시간입니다.</p>
       </section>
       <section>
         <div class="lab">지금 붐비는 곳 <small id="hot-time"></small></div>
@@ -255,8 +255,13 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
           <label><input type="radio" name="dsort" value="pri" checked>종합 위험 = 폭염 노출(저녁 기온) × 공백 인구 × 고령 비율</label>
           <label><input type="radio" name="dsort" value="gap">공백 인구 수만</label>
         </div>
+        <div class="toggles" id="wrow" style="margin-bottom:6px">
+          <label style="align-items:center">가중치 기온 <input type="range" id="w-T" min="0" max="3" step="1" value="1" style="width:56px;margin:0 4px"><b id="w-T-v">1</b></label>
+          <label style="align-items:center">공백 <input type="range" id="w-E" min="0" max="3" step="1" value="1" style="width:56px;margin:0 4px"><b id="w-E-v">1</b></label>
+          <label style="align-items:center">고령 <input type="range" id="w-V" min="0" max="3" step="1" value="1" style="width:56px;margin:0 4px"><b id="w-V-v">1</b></label>
+        </div>
         <div class="gulist" id="donglist"></div>
-        <p class="note" id="dong-note">세 지표를 각각 서울 424개 동 안의 백분위(0~100)로 바꿔 평균했습니다. 기온은 그 동의 여름 저녁(20~22시) 평균, 공백 인구와 고령 비율은 위에서 고른 요일·시각 기준입니다. 공백 인구가 100명 미만인 동은 뺐습니다.</p>
+        <p class="note" id="dong-note">세 지표를 각각 서울 424개 동 안의 백분위(0~100)로 바꿔 가중평균했습니다. 기본 1:1:1은 특정 지표를 앞세우지 않는 기준값이며, 정책 목표(고령 돌봄 우선, 유동인구 보호 우선 등)에 따라 가중치를 바꿔 볼 수 있습니다. 기온은 그 동의 여름 저녁(20~22시) 평균, 공백 인구와 고령 비율은 위에서 고른 요일·시각 기준입니다. 공백 인구가 100명 미만인 동은 뺐습니다.</p>
       </section>
       <section>
         <div class="lab">자치구별 충족률: 500m 안에 열린 쉼터가 있는 사람 <small>낮은 순</small></div>
@@ -342,6 +347,7 @@ window.KAKAO_JS_KEY = '';
   const D = window.SHELTER_DATA;
   const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
   const C2 = D.cat2;
+  const WALKV = 56;   // 직선거리 기준 분속(m). 실제 보행 분속 70m ÷ 우회계수 1.25
   const R = 500, MLAT = 111000, MLON = 111000 * Math.cos(37.55 * Math.PI / 180);
   const $ = (id) => document.getElementById(id);
 
@@ -391,7 +397,7 @@ window.KAKAO_JS_KEY = '';
   // ---------- 상태 ----------
   const st = {
     who: { all: true }, health: false, ext: true,
-    day: 2, t: 1200, showClosed: false, gap: true, route: false, base: 'none', dsort: 'pri',
+    day: 2, t: 1200, showClosed: false, gap: true, route: false, base: 'none', dsort: 'pri', wt: { T: 1, E: 1, V: 1 },
     plan: { eve: false, wkd: false },
     me: { lat: 37.4842, lon: 126.9297, label: '예시 위치: 신림역' },
     sel: null,
@@ -615,7 +621,8 @@ window.KAKAO_JS_KEY = '';
     const pr = (key) => { const v = rows.map((r) => r[key]).sort((a, b) => a - b), n = v.length;
       rows.forEach((r) => { let lo = 0, hi = n; while (lo < hi) { const mid = (lo + hi) >> 1; if (v[mid] < r[key]) lo = mid + 1; else hi = mid; } r['p' + key] = n > 1 ? lo / (n - 1) * 100 : 100; }); };
     pr('E'); pr('T'); pr('V');
-    rows.forEach((r) => { r.score = (r.pE + r.pT + r.pV) / 3; });
+    const w = st.wt, ws = (w.T + w.E + w.V) || 1;
+    rows.forEach((r) => { r.score = (w.E * r.pE + w.T * r.pT + w.V * r.pV) / ws; });
     return rows.sort((a, b) => b.score - a.score);
   }
   // 정책 요약: 지금 조건에서 운영시간 가정 없이 / 연장·주말 개방을 모두 했을 때의 공백 인구
@@ -861,7 +868,7 @@ window.KAKAO_JS_KEY = '';
         ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(nx, ny);
         ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2; ctx.setLineDash([2, 4]); ctx.lineCap = 'round'; ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt';
         if (Math.hypot(nx - mx, ny - my) > 40 && cam.k >= home.k * 2) {
-          const t = `도보 ${Math.max(1, Math.ceil(nearest.d / 70))}분`;
+          const t = `도보 ${Math.max(1, Math.ceil(nearest.d / WALKV))}분`;
           ctx.font = `700 12px ${css('--f-body')}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
           const lx = (mx + nx) / 2, ly = (my + ny) / 2 - 6;
           ctx.strokeStyle = css('--panel'); ctx.lineWidth = 4; ctx.strokeText(t, lx, ly); ctx.fillStyle = css('--ink'); ctx.fillText(t, lx, ly);
@@ -963,10 +970,10 @@ window.KAKAO_JS_KEY = '';
     if (n >= 1e4) return (n / 1e4).toFixed(1) + '만';
     return Math.round(n).toLocaleString();
   }
-  // 걸어가는 동안 닫히는지: 분속 70m(직선거리 기준)로 도착 시각을 잡는다
+  // 걸어가는 동안 닫히는지: 직선거리 × 우회계수 1.25 를 분속 70m로 걸어 도착 시각을 잡는다
   function arrivePill(v, d) {
     if (v.left < 0) return '';
-    const walk = Math.max(1, Math.ceil(d / 70)), rest = v.left - walk;
+    const walk = Math.max(1, Math.ceil(d / WALKV)), rest = v.left - walk;
     if (rest < 0) return ' <span class="pill warn">도착 전에 닫힘</span>';
     if (rest < 30) return ` <span class="pill warn">도착하면 ${rest}분 남음</span>`;
     return '';
@@ -1093,7 +1100,7 @@ window.KAKAO_JS_KEY = '';
 
   let legendMin = window.matchMedia && matchMedia('(max-width:760px)').matches;
   function renderLegend() {
-    let h = (st.tab !== 'policy' ? `<div><i style="background:color-mix(in srgb,var(--accent) 30%,transparent);border-radius:3px"></i>걸어서 7분(500m) 안에 열린 쉼터가 있는 곳</div>` : '') + `<div>${st.tab === 'policy' && !isDark() ? crossSvg('#fff', '#333') : crossSvg('var(--sh-open)')}열린 쉼터</div>
+    let h = (st.tab !== 'policy' ? `<div><i style="background:color-mix(in srgb,var(--accent) 30%,transparent);border-radius:3px"></i>직선 500m(실제 걸어서 약 9분) 안에 열린 쉼터가 있는 곳</div>` : '') + `<div>${st.tab === 'policy' && !isDark() ? crossSvg('#fff', '#333') : crossSvg('var(--sh-open)')}열린 쉼터</div>
       <div>${crossSvg('var(--sh-soon)')}1시간 안에 닫힘</div>`;
     if (st.plan.eve || st.plan.wkd) h += `<div><svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:6px"><path d="M5 1h2v4h4v2H7v4H5V7H1V5h4z" fill="var(--sh-open)" stroke="var(--plan)" stroke-width="1.2" stroke-linejoin="round"/></svg>운영시간 가정으로 열림</div>`;
     if (st.gap && st.tab === 'policy') h += `<div><i style="background:${LAYERS[st.base] ? (isDark() ? 'rgba(0,0,0,.45)' : 'rgba(21,38,43,.30)') : st.basemap !== 'off' ? 'rgba(255,104,64,.75)' : 'var(--gap-fill)'};border-radius:2px"></i>${LAYERS[st.base] ? '어두운 칸' : '공백 지역'}(열린 쉼터 500m 원 밖)</div>`;
@@ -1129,7 +1136,7 @@ window.KAKAO_JS_KEY = '';
     const inside = near.filter((n) => n.d <= R).length;
     const nIn = view.filter((v) => v.left >= 0 && dist(v.s) <= R).length;
     $('u-n').textContent = nIn + '곳';
-    if (near.length) { $('u-walk').textContent = Math.max(1, Math.ceil(near[0].d / 70)) + '분'; $('u-walk2').textContent = near[0].v.s.name; }
+    if (near.length) { $('u-walk').textContent = Math.max(1, Math.ceil(near[0].d / WALKV)) + '분'; $('u-walk2').textContent = near[0].v.s.name; }
     else { $('u-walk').textContent = '없음'; $('u-walk2').textContent = '이 시각 열린 쉼터 없음'; }
     const mk = dongAt(st.me.lat, st.me.lon), mt = nowTemp(mk);
     $('u-temp').textContent = mt ? mt.t.toFixed(1) + '°C' : '-';
@@ -1269,6 +1276,15 @@ window.KAKAO_JS_KEY = '';
   $('days').addEventListener('change', (e) => { st.day = +e.target.value; update(); });
   $('time').addEventListener('input', (e) => { st.t = +e.target.value; update(); });
   $('btn-now').addEventListener('click', () => { setNow(); update(); });
+  let play = 0;
+  $('btn-play').addEventListener('click', () => {
+    if (play) { clearInterval(play); play = 0; $('btn-play').textContent = '▶ 저녁 재생'; return; }
+    st.t = 1080; update(); $('btn-play').textContent = '■ 멈춤';
+    play = setInterval(() => {
+      if (st.t >= 1410) { clearInterval(play); play = 0; $('btn-play').textContent = '▶ 저녁 재생'; return; }
+      st.t += 30; update();
+    }, 900);
+  });
   GROUPS.forEach(([k]) => $('p-' + k).addEventListener('change', (e) => { st.who[k] = e.target.checked; update(); }));
   $('legend').addEventListener('click', (e) => { if (e.target.closest('.lg-t')) { legendMin = !legendMin; renderLegend(); } });
   $('p-health').addEventListener('change', (e) => { st.health = e.target.checked; renderLegend(); draw(); });
@@ -1286,6 +1302,8 @@ window.KAKAO_JS_KEY = '';
   $('rec-n').addEventListener('input', (e) => { rec.n = +e.target.value; computeRec(); renderRec(); renderExt(); renderBrief(); renderLegend(); draw(); });
   document.querySelectorAll('input[name=rec-who]').forEach((el) => el.addEventListener('change', (e) => { rec.who = e.target.value; computeRec(); renderRec(); renderExt(); renderBrief(); draw(); }));
   document.querySelectorAll('input[name=dsort]').forEach((el) => el.addEventListener('change', (e) => { st.dsort = e.target.value; renderPanel(); }));
+  ['T', 'E', 'V'].forEach((k) => $('w-' + k).addEventListener('input', (e) => { st.wt[k] = +e.target.value; $('w-' + k + '-v').textContent = e.target.value; renderPanel(); renderBrief(); }));
+  $('dong-sort').addEventListener('change', () => { $('wrow').hidden = st.dsort === 'gap'; });
   $('ext-list').addEventListener('click', (e) => {
     const b = e.target.closest('[data-x]'); if (!b) return;
     const s = ext.list[+b.dataset.x].s;
@@ -1737,7 +1755,7 @@ window.KAKAO_JS_KEY = '';
           <a href="https://map.kakao.com/link/roadview/${p.lat.toFixed(6)},${p.lon.toFixed(6)}" target="_blank" rel="noopener">로드뷰(거리 사진)</a>
           <a href="${s ? 'https://map.naver.com/p/search/' + encodeURIComponent(s.addr.replace(/\s*\(.*\)$/, '')) : `https://map.naver.com/p?c=${p.lon.toFixed(6)},${p.lat.toFixed(6)},18,0,0,0,dh`}" target="_blank" rel="noopener">네이버지도</a>
         </div>
-        ${p.rec ? `<div class="sub2">쉼터로 지정할 만한 실제 시설 <span style="font-weight:400">(추천 ${p.rec}번 500m 안, 가까운 순)</span></div><div id="pl-cand" class="cands"><span class="load">찾는 중…</span></div>` : ''}
+        ${p.rec ? `<div class="sub2">지정 우선 검토 후보 시설 <span style="font-weight:400">(추천 ${p.rec}번 500m 안, 가까운 순)</span></div><div id="pl-cand" class="cands"><span class="load">찾는 중…</span></div>` : ''}
         <div class="sub2">건물 정보 <span style="font-weight:400">(OpenStreetMap)</span></div>
         <div id="pl-bld"><span class="load">불러오는 중…</span></div>
         <div class="sub2">이 건물과 주변 시설 <span style="font-weight:400">(80m 안)</span></div>
@@ -1757,7 +1775,7 @@ window.KAKAO_JS_KEY = '';
     const fail = (id, msg) => () => { if (live()) $(id).innerHTML = `<span class="note">${msg}</span>`; };
     if (p.rec) candidates(p.lat, p.lon).then((c) => {
       if (!live()) return;
-      $('pl-cand').innerHTML = c.list.length ? c.list.map((x) => `<div><span>${esc(x.name)} <span class="note">${esc(x.type)}</span></span><small>${fmtM(x.d)}</small></div>`).join('') + `<span class="note">출처: ${c.src}. 공공기관·도서관·복지시설·주민센터 등 냉방과 개방 공간이 있는 시설만 골랐습니다.</span>`
+      $('pl-cand').innerHTML = c.list.length ? c.list.map((x) => `<div><span>${esc(x.name)} <span class="note">${esc(x.type)}</span></span><small>${fmtM(x.d)}</small></div>`).join('') + `<span class="note">출처: ${c.src}. 공공기관·도서관·복지·문화시설만 골랐습니다. 냉방 설비·야간 관리 인력은 확인되지 않은 후보이며, 야간 개방 협약 검토 대상입니다.</span>`
         : '<span class="note">500m 안에 해당 시설이 없습니다. 민간 시설(은행·대형 상가) 협약이 필요한 곳입니다.</span>';
     }, fail('pl-cand', '시설 정보를 불러오지 못했습니다(인터넷 연결 필요).'));
     if (!s) reverseAddr(p.lat, p.lon).then((a) => { if (live()) $('pl-addr').textContent = a || '주소 정보 없음'; }, fail('pl-addr', '주소를 불러오지 못했습니다(인터넷 연결 필요).'));
