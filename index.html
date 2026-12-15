@@ -1310,7 +1310,7 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
       const walk = Math.max(1, Math.ceil(r.m / 70));
       const rest = v && v.left >= 0 ? v.left - walk : null;
       document.querySelectorAll(`.walkrt[data-rt="${s.i}"]`).forEach((el) => {
-        el.innerHTML = `<b>실제 보행 ${fmtM(r.m)} · 걸어서 ${walk}분</b>${rest != null ? (rest >= 0 ? ` · 도착하면 ${rest}분 남음` : ' · <span style="color:var(--gap)">도착 전에 닫힘</span>') : ''}<br><span class="note">지도의 초록 선이 보행 경로입니다(OpenStreetMap 도보 경로, 분속 70m).</span>`;
+        el.innerHTML = `<b>실제 보행 ${fmtM(r.m)} · 걸어서 ${walk}분</b>${rest != null ? (rest >= 0 ? ` · 도착 후 ${rest >= 60 ? Math.floor(rest / 60) + '시간 ' + (rest % 60 ? rest % 60 + '분' : '') : rest + '분'} 더 이용 가능` : ' · <span style="color:var(--gap)">도착 전에 닫힘</span>') : ''}<br><span class="note">지도의 초록 선이 보행 경로입니다(OpenStreetMap 도보 경로, 분속 70m).</span>`;
       });
     }, () => {
       document.querySelectorAll(`.walkrt[data-rt="${s.i}"]`).forEach((el) => {
