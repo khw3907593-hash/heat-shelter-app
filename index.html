@@ -149,6 +149,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .place .pois{display:flex;flex-direction:column;font-size:12.5px}
 .place .pois div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:3px 0}
 .place .pois small{color:var(--muted);font-family:var(--f-num);white-space:nowrap}
+.place .rv{width:100%;height:190px;border-radius:6px;overflow:hidden;background:var(--mapbg)}
+.walkrt{margin-top:4px;font-size:12.5px}
 .place .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 .place .photos a{display:block;aspect-ratio:1;overflow:hidden;border-radius:6px;background:var(--mapbg);position:relative}
 .place .photos img{width:100%;height:100%;object-fit:cover;display:block}
@@ -951,6 +953,15 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
       const s = S[st.sel]; const [x, y] = px(s.lat, s.lon);
       ctx.beginPath(); ctx.arc(x, y, arm + 6, 0, 6.283); ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2; ctx.stroke();
     }
+    // 실제 도보 경로
+    if (userView && st.sel != null && RT.data && RT.data.i === st.sel
+        && RT.data.key.startsWith(st.me.lat.toFixed(5) + ',' + st.me.lon.toFixed(5) + '>')) {
+      ctx.beginPath();
+      RT.data.coords.forEach(([lo, la], j) => { const [x, y] = px(la, lo); if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = css('--panel'); ctx.lineWidth = 7; ctx.stroke();
+      ctx.strokeStyle = css('--route-ok'); ctx.lineWidth = 4; ctx.stroke();
+    }
     // 장소 카드로 연 지점(쉼터가 아닐 때)
     if (PL.cur && !PL.cur.shelter && !PL.cur.hot && !$('place').hidden) {
       const [x, y] = px(PL.cur.lat, PL.cur.lon);
@@ -1264,11 +1275,48 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
     el.innerHTML = `<h3>${esc(s.name)}</h3>
       <div class="addr">${esc(s.addr)}</div>
       <div>${statusPill(v)} <span class="note">· 이용 대상: ${esc(groupLabel[s.group])} · ${esc(D.cat1[s.c1])} / ${esc(C2[s.c2])} · 내 위치에서 ${Math.round(dist(s))}m</span></div>
+      ${routeLine(s, v)}
       <div class="lab" style="margin-top:4px">주간 운영표 <small>세로선 = 선택한 시각</small></div>
       ${weekSvg(s)}
       ${moisBlock(s)}`;
+    fillRoute(s, v);
     const b = $('demo-mois');
     if (b) b.addEventListener('click', () => { const t = DEMO[0]; st.who[t.group] = true; $('p-' + t.group).checked = true; select(t.i, true); update(); });
+  }
+  // ---------- 실제 도보 경로 (OSM, 고른 쉼터 1곳만) ----------
+  const RT = { key: null, data: null, cache: new Map() };
+  function walkRoute(s) {
+    const key = st.me.lat.toFixed(5) + ',' + st.me.lon.toFixed(5) + '>' + s.i;
+    if (RT.cache.has(key)) return RT.cache.get(key);
+    const u = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${st.me.lon.toFixed(6)},${st.me.lat.toFixed(6)};${s.lon.toFixed(6)},${s.lat.toFixed(6)}?overview=full&geometries=geojson`;
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
+    const p = fetch(u, { signal: ctl.signal }).then((r) => r.json()).then((j) => {
+      clearTimeout(to);
+      if (j.code !== 'Ok' || !j.routes || !j.routes[0]) throw new Error('no route');
+      const rt = j.routes[0];
+      return { key, i: s.i, m: rt.distance, coords: rt.geometry.coordinates };
+    });
+    RT.cache.set(key, p); p.catch(() => RT.cache.delete(key));
+    return p;
+  }
+  function routeLine(s, v) {
+    if (!s) return '';
+    const sd = dist(s);
+    return `<div class="walkrt" data-rt="${s.i}"><span class="note">직선 ${fmtM(sd)} · 추정 도보 ${Math.max(1, Math.ceil(sd / WALKV))}분 · 실제 보행 경로 계산 중…</span></div>`;
+  }
+  function fillRoute(s, v) {
+    walkRoute(s).then((r) => {
+      RT.data = r; draw();
+      const walk = Math.max(1, Math.ceil(r.m / 70));
+      const rest = v && v.left >= 0 ? v.left - walk : null;
+      document.querySelectorAll(`.walkrt[data-rt="${s.i}"]`).forEach((el) => {
+        el.innerHTML = `<b>실제 보행 ${fmtM(r.m)} · 걸어서 ${walk}분</b>${rest != null ? (rest >= 0 ? ` · 도착하면 ${rest}분 남음` : ' · <span style="color:var(--gap)">도착 전에 닫힘</span>') : ''}<br><span class="note">지도의 초록 선이 보행 경로입니다(OpenStreetMap 도보 경로, 분속 70m).</span>`;
+      });
+    }, () => {
+      document.querySelectorAll(`.walkrt[data-rt="${s.i}"]`).forEach((el) => {
+        el.innerHTML = `<span class="note">보행 경로를 불러오지 못해 직선거리 기준(×1.25)으로 표시합니다.</span>`;
+      });
+    });
   }
   function select(i, fly) {
     st.sel = i; const s = S[i];
@@ -1756,7 +1804,7 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
         ${(() => { const nt = nowTemp(dongAt(p.lat, p.lon)); return nt ? `<div class="note">이 동네 지금 기온 <b style="color:var(--ink)">${nt.t.toFixed(1)}°C</b>${nt.h != null ? ` · 습도 ${nt.h}%` : ''} (S-DoT ${esc(NOW.t)})</div>` : ''; })()}
         <div class="addr" id="pl-addr">${s ? esc(s.addr) : '<span class="load">주소 찾는 중…</span>'}</div>
         ${p.hot ? hotBlock(p.hot) : ''}
-        ${s ? `<div>${statusPill(v)} <span class="note">· 내 위치에서 ${fmtM(dist(s))}</span></div>`
+        ${s ? `<div>${statusPill(v)} <span class="note">· 내 위치에서 ${fmtM(dist(s))}</span></div>${routeLine(s, v)}`
           : no ? `<button type="button" class="near1" data-i="${no.v.s.i}">가장 가까운 열린 쉼터: <b>${esc(no.v.s.name)}</b> · ${fmtM(no.d)}${no.d > R ? ' <span style="color:var(--gap)">(500m 밖)</span>' : ''}</button>`
           : '<div class="note" style="color:var(--gap)">이 시각에 열린 쉼터가 없습니다.</div>'}
         <div class="acts">
@@ -1770,7 +1818,7 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
         <div id="pl-bld"><span class="load">불러오는 중…</span></div>
         <div class="sub2">이 건물과 주변 시설 <span style="font-weight:400">(80m 안)</span></div>
         <div id="pl-poi" class="pois"><span class="load">불러오는 중…</span></div>
-        <div class="sub2">근처 사진 <span style="font-weight:400">(위키미디어 공용, 250m 안)</span></div>
+        <div class="sub2" id="pl-ph-h">거리 사진 <span style="font-weight:400">(카카오 로드뷰, 끌어서 둘러보기)</span></div>
         <div id="pl-ph"><span class="load">불러오는 중…</span></div>
         <p class="note" style="margin:4px 0 0">건물·시설 정보는 OpenStreetMap 기여자가 입력한 값이라 빠지거나 오래된 정보가 있을 수 있습니다. 실제 모습은 로드뷰로 확인하세요.</p>
       </div>`;
@@ -1813,8 +1861,19 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
       $('pl-poi').innerHTML = r.pois.length ? r.pois.map((x) => `<div><span>${esc(x.name)} <span class="note">${esc(x.type)}</span></span><small>${Math.round(x.d)}m</small></div>`).join('')
         : '<span class="note">이름이 등록된 시설이 없습니다.</span>';
     }, () => { fail('pl-bld', '건물 정보를 불러오지 못했습니다(인터넷 연결 필요).')(); fail('pl-poi', '—')(); });
-    photos(p.lat, p.lon).then((ph) => {
+    if (s) fillRoute(s, v);
+    const rvOk = KK.map && window.kakao && kakao.maps && kakao.maps.RoadviewClient;
+    if (rvOk) {
+      new kakao.maps.RoadviewClient().getNearestPanoId(new kakao.maps.LatLng(p.lat, p.lon), 80, (pid) => {
+        if (!live()) return;
+        if (!pid) { $('pl-ph').innerHTML = '<span class="note">이 지점 80m 안에 로드뷰가 없습니다(공원·단지 내부 등).</span>'; return; }
+        $('pl-ph').innerHTML = '<div class="rv" id="pl-rv"></div>';
+        try { const rv = new kakao.maps.Roadview($('pl-rv')); rv.setPanoId(pid, new kakao.maps.LatLng(p.lat, p.lon)); }
+        catch (e) { $('pl-ph').innerHTML = '<span class="note">로드뷰를 불러오지 못했습니다.</span>'; }
+      });
+    } else photos(p.lat, p.lon).then((ph) => {
       if (!live()) return;
+      $('pl-ph-h').innerHTML = '근처 사진 <span style="font-weight:400">(위키미디어 공용, 250m 안)</span>';
       $('pl-ph').innerHTML = ph.length ? `<div class="photos">${ph.map((x) => `<a href="${esc(x.href)}" target="_blank" rel="noopener" title="${esc(x.title)}"><img src="${esc(x.src)}" alt="${esc(x.title)}" loading="lazy">${x.d != null ? `<small>${fmtM(x.d)}</small>` : ''}</a>`).join('')}</div>`
         : '<span class="note">근처에 공개된 사진이 없습니다. 위의 ‘로드뷰’로 거리 사진을 볼 수 있습니다.</span>';
     }, fail('pl-ph', '사진을 불러오지 못했습니다(인터넷 연결 필요).'));
