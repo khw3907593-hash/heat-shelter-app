@@ -209,7 +209,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
     <div class="stats" id="stats-user" aria-live="polite">
       <div class="stat"><b id="u-walk">-</b><span>가장 가까운 열린 쉼터까지 걸어서</span><div class="sm" id="u-walk2"></div></div>
-      <div class="stat"><b id="u-n">0곳</b><span>내 주변 500m(7분) 안에 열린 쉼터</span></div>
+      <div class="stat"><b id="u-n">0곳</b><span>내 주변 500m(걸어서 약 9분) 안에 열린 쉼터</span></div>
       <div class="stat"><b id="u-temp">-</b><span>우리 동네 지금 기온</span><div class="sm" id="u-temp2"></div></div>
     </div>
     <div class="stats" id="stats-pol" aria-live="polite" hidden>
@@ -276,7 +276,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
           <label><input type="checkbox" id="plan-wkd">공공시설 주말 10~18시 개방</label>
         </div>
         <p class="note">켜면 운영시간이 늘어난 것으로 가정하고 공백을 다시 계산합니다. 새로 열리는 쉼터는 보라색 테두리로 표시됩니다.</p>
-        <div class="lab" style="margin-top:10px">전부 열 필요는 없다: 연장 효과가 큰 공공 쉼터 <small>지금 닫힌 공공시설 중</small></div>
+        <div class="lab" style="margin-top:10px">선택 연장: 효과가 큰 공공 쉼터 순 <small>지금 닫힌 공공시설 중</small></div>
         <div class="card" id="ext-sum"></div>
         <div class="list" id="ext-list" style="margin-top:6px"></div>
         <p class="note">지금 시각에 닫혀 있는 공공시설 쉼터를 하나씩 이 시각까지 연다고 가정하고, 공백 인구를 가장 많이 줄이는 곳부터 고릅니다(③과 같은 계산, 후보만 기존 시설). 대상은 ③의 ‘생활인구 전체/65세 이상’ 선택을 따릅니다.</p>
@@ -647,7 +647,7 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
     const pct = (a, b) => (b > 0 ? (a / b * 100).toFixed(1) : '0.0');
     $('brief').innerHTML = `
       <div class="k">문제</div>
-      <div style="font-size:13.5px">서울 생활인구 <b class="big">${fmtPeople(g0.all)}명</b>(${pct(g0.all, tot)}%)이 걸어서 7분 안에 열린 쉼터가 없습니다. 65세 이상은 <b class="big">${fmtPeople(g0.old)}명</b>.</div>
+      <div style="font-size:13.5px">서울 생활인구 <b class="big">${fmtPeople(g0.all)}명</b>(${pct(g0.all, tot)}%)이 걸어서 약 9분(직선 500m) 안에 열린 쉼터가 없습니다. 65세 이상은 <b class="big">${fmtPeople(g0.old)}명</b>.</div>
       <div style="font-size:12.5px;color:var(--muted)">공백 인구가 가장 많은 곳: ${top}</div>
       <div style="font-size:12.5px;color:var(--muted)">우선 대응(기온·공백·고령 종합): ${priority().slice(0, 3).map((x) => esc(dongName(x.k))).join(', ')}</div>
       <hr>
@@ -667,7 +667,7 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
     }
     const cut = rec.before - rec.after;
     $('rec-sum').innerHTML = `<div style="font-size:13px">${when} 기준 공백 ${who} <b>${fmtPeople(rec.before)}명</b> → ${rec.list.length}곳을 새로 열면 <b>${fmtPeople(rec.after)}명</b></div>
-      <div style="font-size:12px;color:var(--muted);margin-top:2px">${fmtPeople(cut)}명(${(cut / rec.before * 100).toFixed(1)}%)이 걸어서 7분 안에 쉼터를 갖게 됩니다.</div>`;
+      <div style="font-size:12px;color:var(--muted);margin-top:2px">${fmtPeople(cut)}명(${(cut / rec.before * 100).toFixed(1)}%)이 걸어서 약 9분 안에 쉼터를 갖게 됩니다.</div>`;
     const open = view.filter((v) => v.left >= 0);
     $('rec-list').innerHTML = rec.list.map((r, j) => {
       let nd = Infinity;
@@ -849,7 +849,7 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
     const [mx, my] = px(st.me.lat, st.me.lon);
     const rpx = R / MLAT * cam.k;
     const userView = st.tab !== 'policy';
-    // 시민용: 열린 쉼터마다 걸어서 7분(500m) 권역을 하나로 합쳐 옅게 칠한다
+    // 시민용: 열린 쉼터마다 직선 500m(걸어서 약 9분) 권역을 하나로 합쳐 옅게 칠한다
     if (userView) {
       ctx.beginPath();
       for (const v of view) {
@@ -1155,7 +1155,7 @@ window.KAKAO_JS_KEY = '680514ab8d9b77d013d6b94fad8a2975';
     let html = '';
     if (!near.length) html = '<p class="note" style="padding:8px 0">이 시각에 열린 쉼터가 없습니다. 다른 대상을 켜거나 시각을 바꿔 보세요.</p>';
     else {
-      if (!inside) html += '<p class="note" style="padding:6px 0;color:var(--gap)">걸어서 7분(500m) 안에 열린 쉼터가 없습니다.</p>';
+      if (!inside) html += '<p class="note" style="padding:6px 0;color:var(--gap)">직선 500m(걸어서 약 9분) 안에 열린 쉼터가 없습니다.</p>';
       html += near.map(({ v, d }) => `<button type="button" class="row" data-i="${v.s.i}"><span class="nm">${esc(v.s.name)}</span><span class="d">${d < 1000 ? Math.round(d) + 'm' : (d / 1000).toFixed(1) + 'km'}</span><span class="meta">${statusPill(v)}${arrivePill(v, d)} · ${esc(groupLabel[v.s.group])} · ${esc(C2[v.s.c2])}</span></button>`).join('');
     }
     // 가장 가까운 곳에서 30분도 못 머문다면, 걸어서 15분 안에 1시간 이상 머물 수 있는 쉼터를 함께 제시한다
